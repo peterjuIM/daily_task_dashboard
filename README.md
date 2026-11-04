@@ -115,7 +115,7 @@ your notes are the same act.
 
 ```
 dashboard/homedash.py   local server + read/write API
-dashboard/sync.py       safe add / set-status / note / edit / notice / away, used by the scheduled task
+dashboard/sync.py       safe add / set-status / note / edit / merge / notice / away, used by the scheduled task
 dashboard/board.html    the board: To do, Doing, Blocked, Done, plus side lanes
 example/                a working note and tasks.json to try it against
 ```
@@ -174,12 +174,50 @@ order. The skill files tickets in a backlog or feature-request state under a
 `Backlog` workstream — add `"Backlog"` to that list if you want to use it, or
 `sync.py` will refuse the move.
 
-Manage that list from the **Workstreams…** chip, or with
-`sync.py workstream add|remove|list`. Removing a workstream never deletes a
-task: if any task still uses it, you pick another workstream to move them to,
-and both changes are written together. The filter chips only show workstreams
-with something on the board, so a new or emptied one (nothing left but archived
-cards) stays out of the way until it has work in it.
+Manage that list from the **Edit areas** chip at the end of the area filters, or
+with `sync.py workstream add|remove|rename|list`. Removing an area is refused
+while an open card (to do, doing, blocked) still sits in it; move those first,
+from the picker on each card. Done and not-my-task cards keep the old name.
+`workstream rename --from A --to B` renames an area, or folds it into B when B
+already exists, moving every task with it. Each area keeps its colour when
+others are removed.
+
+### Waiting on customer
+
+Cards tagged `Waiting on customer` leave To do / Doing / Blocked for a hidden
+lane, shown with the **Show waiting on customer** chip. Each card carries a
+`waiting Nd` badge: days since `waiting_since` in `tasks.json`, which the
+scheduled run sets to the date of the last Jira activity on the ticket
+(`sync.py edit --key KEY --waiting-since YYYY-MM-DD`). After more than 3 days
+the card comes back to **To do** with a `waiting Nd — chase` badge and keeps its
+tag. Drag a card into the lane to tag it; drag it out to untag it.
+
+### Subtasks
+
+A card can hold subtasks — work on the same Jira ticket or mail thread, kept on
+one card instead of several. They show as a checklist inside the card: tick a
+box to mark one done, use the small picker to move it between To do / Doing /
+Blocked, and click its text to edit it. The card's own column follows its
+subtasks: Doing if any is doing, To do if any is open, Done when all are done.
+
+In the note a subtask is an indented checkbox under its card, with its own block
+id, so it ticks in Obsidian too:
+
+```markdown
+- [ ] Client Portal release  ^client-portal-release
+    - [ ] Build the release image  ^build-the-release-image
+        - note: 4 Nov: workflow failed, rebuilding
+```
+
+From the command line: `sync.py add --parent KEY ...` adds one, and
+`sync.py merge --into KEY --from KEY [--from KEY]` folds existing cards into
+another as subtasks, keeping their status, notes and links.
+
+### Editing a title or description
+
+Click a card, then **✎ Edit title & description**, or click a subtask's text.
+The title and description are saved to `tasks.json`; the note to the markdown
+note.
 
 ### Notes
 

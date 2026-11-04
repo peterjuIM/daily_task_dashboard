@@ -59,6 +59,38 @@ DONE_DATE_UNKNOWN = "unknown"
 TASK_RE = re.compile(r"^(?P<indent>\s*)- \[(?P<mark>.)\] (?P<text>.*?)\s*\^(?P<key>[\w-]+)\s*$")
 NOTE_RE = re.compile(r"^\s+- note:\s?(?P<note>.*)$")
 
+# ---- Waiting on customer ----
+#
+# A task tagged WAITING_TAG has the ball with the customer. The board keeps it
+# in a hidden lane until it has waited more than WAITING_WARN_DAYS, then puts it
+# back in To do as a chase. The clock runs from `waiting_since` in tasks.json:
+# the date of the last Jira activity on the linked ticket (set by the scheduled
+# refresh), or the day the tag was added when there is no ticket.
+WAITING_TAG = "Waiting on customer"
+WAITING_WARN_DAYS = 3
+
+# ---- Subtasks ----
+#
+# A subtask is an ordinary task with `parent` set to another task's key. In
+# Home.md it is an indented checkbox line inside the parent's block, with its
+# own ^key, so status and notes work exactly as for a card. The board shows it
+# inside the parent card instead of as a card of its own.
+
+
+def _indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def block_end(lines, i, end=None):
+    """Index just past task line i's block: its notes and any subtask lines
+    (anything more indented than it, up to the first blank line)."""
+    end = len(lines) if end is None else end
+    j = i + 1
+    base = _indent(lines[i])
+    while j < end and lines[j].strip() and _indent(lines[j]) > base:
+        j += 1
+    return j
+
 
 class HomeMdError(RuntimeError):
     pass
@@ -86,8 +118,12 @@ def write_tasks(data):
 _UNSET = object()
 
 
-def set_task_fields(key, workstream=None, tags=None, detail=None, due=_UNSET, refs=None):
-    """Update the wording-side fields (workstream, tags, detail, due, refs) for one task.
+def set_task_fields(key, workstream=None, tags=None, detail=None, due=_UNSET, refs=None,
+                    title=None):
+    """Update the wording-side fields (title, workstream, tags, detail, due, refs) for one task.
+
+    The board shows the title from tasks.json; the text on the Home.md line is
+    the person's own wording and is left alone.
 
     `due` uses a sentinel rather than None so a caller can clear a due date by
     passing None explicitly.
@@ -100,6 +136,15 @@ def set_task_fields(key, workstream=None, tags=None, detail=None, due=_UNSET, re
     task = next((t for t in data["tasks"] if t["key"] == key), None)
     if task is None:
         return None
+    if tags is not None:
+        had = WAITING_TAG in (task.get("tags") or [])
+        has = WAITING_TAG in tags
+        if has and not had and not task.get("waiting_since"):
+            task["waiting_since"] = date.today().isoformat()
+        elif had and not has:
+            task["waiting_since"] = None
+    if title is not None:
+        task["title"] = title
     if workstream is not None:
         task["workstream"] = workstream
     if tags is not None:
@@ -112,53 +157,6 @@ def set_task_fields(key, workstream=None, tags=None, detail=None, due=_UNSET, re
         task["refs"] = refs
     write_tasks(data)
     return task
-
-
-# ---- Workstreams ----
-#
-# The `workstreams` list in tasks.json is what the board offers and colours, in
-# order. Removing one never deletes a task: a workstream still in use can only go
-# if its tasks are moved to another one in the same write.
-
-
-def add_workstream(name):
-    """Append a workstream. Idempotent, ignoring case."""
-    name = " ".join((name or "").split())
-    if not name:
-        raise BoardError("a workstream needs a name")
-    if len(name) > 60:
-        raise BoardError("keep a workstream name under 60 characters")
-    data = read_tasks()
-    listed = data.setdefault("workstreams", [])
-    existing = next((w for w in listed if w.lower() == name.lower()), None)
-    if existing:
-        return existing, False
-    listed.append(name)
-    write_tasks(data)
-    return name, True
-
-
-def remove_workstream(name, move_to=None):
-    """Drop a workstream from the list, moving its tasks to `move_to` first.
-
-    Refuses if tasks still use it and no `move_to` is given. Returns how many
-    tasks were moved.
-    """
-    data = read_tasks()
-    listed = data.get("workstreams") or []
-    if name not in listed:
-        raise BoardError(f"no such workstream: {name}")
-    using = [t for t in data["tasks"] if t["workstream"] == name]
-    if using:
-        if not move_to:
-            raise BoardError(f"{len(using)} task(s) still in {name} — choose where to move them")
-        if move_to == name or move_to not in listed:
-            raise BoardError(f"move_to must be another workstream, got {move_to!r}")
-        for t in using:
-            t["workstream"] = move_to
-    listed.remove(name)
-    write_tasks(data)
-    return len(using)
 
 
 # ---- Important notices and who's away ----
@@ -277,6 +275,104 @@ def remove_away(aid):
     away.remove(entry)
     write_tasks(data)
     return entry
+
+
+# ---- Workstreams ----
+#
+# The list in tasks.json is what the board's area chips, the card picker and
+# `sync.py add --workstream` accept. Colours used to follow list order, so
+# removing one area would repaint every area after it; the first add or remove
+# pins the current colours in `workstream_colors` so each area keeps its own.
+
+PALETTE = ["#c2703a", "#9a5b8c", "#3f7a9a", "#b4462c",
+           "#4a7c59", "#7a6aa8", "#6d6a63", "#8c6d3f",
+           "#2f8a8a", "#a8576b", "#5c7f2e", "#3d5f9e"]
+OPEN_STATUSES = ("todo", "doing", "blocked")
+
+
+def _pin_colors(data):
+    names = data.setdefault("workstreams", [])
+    colors = data.setdefault("workstream_colors", {})
+    for i, name in enumerate(names):
+        colors.setdefault(name, PALETTE[i % len(PALETTE)])
+    return colors
+
+
+def add_workstream(name):
+    """Add an area to the list. Idempotent on the name."""
+    name = " ".join((name or "").split())
+    if not name:
+        raise BoardError("workstream name is empty")
+    if len(name) > 40:
+        raise BoardError("keep the workstream name under 40 characters")
+    data = read_tasks()
+    names = data.setdefault("workstreams", [])
+    if name in names:
+        return name, False
+    colors = _pin_colors(data)
+    used = set(colors.values())
+    colors[name] = next((c for c in PALETTE if c not in used), PALETTE[len(names) % len(PALETTE)])
+    names.append(name)
+    write_tasks(data)
+    return name, True
+
+
+def remove_workstream(name):
+    """Take an area off the list. Refused while any open task (to do, doing,
+    blocked) still uses it: move those first. Done and not-my-task cards keep
+    the old name as a record of where they sat."""
+    data = read_tasks()
+    names = data.get("workstreams") or []
+    if name not in names:
+        raise BoardError(f"no such workstream: {name}")
+    _, found = read_home()
+    still_open = [t["title"] for t in data["tasks"]
+                  if t["workstream"] == name
+                  and (found[t["key"]]["status"] if t["key"] in found else t.get("status", "todo"))
+                  in OPEN_STATUSES]
+    if still_open:
+        raise BoardError(f"{len(still_open)} open task(s) still in {name}; move them first: "
+                         + "; ".join(still_open[:3]))
+    _pin_colors(data)
+    names.remove(name)
+    data["workstream_colors"].pop(name, None)
+    write_tasks(data)
+    return name
+
+
+def rename_workstream(old, new):
+    """Rename an area, or fold it into another one that already exists.
+
+    Every task filed under `old` (open or done) moves to `new`. A plain rename
+    keeps the area's colour and place in the list; folding into an existing area
+    keeps that area's colour and drops `old` from the list.
+    """
+    new = " ".join((new or "").split())
+    if not new:
+        raise BoardError("new workstream name is empty")
+    if len(new) > 40:
+        raise BoardError("keep the workstream name under 40 characters")
+    data = read_tasks()
+    names = data.setdefault("workstreams", [])
+    if old not in names:
+        raise BoardError(f"no such workstream: {old}")
+    if old == new:
+        return 0, False
+    colors = _pin_colors(data)
+    merged = new in names
+    if merged:
+        names.remove(old)
+        colors.pop(old, None)
+    else:
+        names[names.index(old)] = new
+        colors[new] = colors.pop(old)
+    moved = 0
+    for t in data["tasks"]:
+        if t.get("workstream") == old:
+            t["workstream"] = new
+            moved += 1
+    write_tasks(data)
+    return moved, merged
 
 
 def read_home():
@@ -408,7 +504,8 @@ def apply_change(key, status=None, note=None):
 
     if note is not None:
         note_start, note_end = entry["note_lines"]
-        indent = "    "
+        # One level deeper than the task line, so a subtask's notes stay inside it.
+        indent = TASK_RE.match(lines[i]).group("indent") + "    "
         replacement = [f"{indent}- note: {l}" for l in note.split("\n") if l.strip()]
         lines[note_start:note_end] = replacement
 
@@ -416,8 +513,43 @@ def apply_change(key, status=None, note=None):
     if status is not None:
         _record_blocked_transition(key, entry["status"], status)
         _record_done_transition(key, entry["status"], status)
+        parent = next((t.get("parent") for t in read_tasks()["tasks"] if t["key"] == key), None)
+        if parent:
+            sync_parent_status(parent)
     _, found = read_home()
     return found.get(key)
+
+
+def derived_parent_status(child_statuses):
+    """A card with subtasks is Doing if any subtask is, else To do if any is
+    open, else Blocked if any is blocked, else Done once every subtask is done.
+    None when nothing can be said (no subtasks, or all of them not-my-task)."""
+    s = [x for x in child_statuses if x != "not_my_task"]
+    if not s:
+        return None
+    if "doing" in s:
+        return "doing"
+    if "todo" in s:
+        return "todo"
+    if "blocked" in s:
+        return "blocked"
+    return "done"
+
+
+def sync_parent_status(parent_key):
+    """Re-derive a parent card's checkbox from its subtasks after one changed.
+    A parent the person marked not-my-task is left alone."""
+    data = read_tasks()
+    child_keys = [t["key"] for t in data["tasks"] if t.get("parent") == parent_key]
+    _, found = read_home()
+    if parent_key not in found:
+        return
+    current = found[parent_key]["status"]
+    if current == "not_my_task":
+        return
+    want = derived_parent_status([found[k]["status"] for k in child_keys if k in found])
+    if want and want != current:
+        apply_change(parent_key, status=want)
 
 
 def build_payload():
@@ -446,10 +578,17 @@ def build_payload():
                 days_done = _days_since(done_since)
                 archived = days_done is not None and days_done >= ARCHIVE_AFTER_DAYS
 
+        tags = t.get("tags") or []
+        waiting = WAITING_TAG in tags and status in OPEN_STATUSES
+        days_waiting = None
+        if waiting:
+            days_waiting = _days_since(t.get("waiting_since") or t.get("blocked_since"))
+
         tasks.append({
             **{k: t.get(k) for k in
                ("key", "title", "detail", "workstream", "priority", "due", "source", "refs")},
-            "tags": t.get("tags") or [],
+            "parent": t.get("parent"),
+            "tags": tags,
             "status": status,
             "note": entry["note"] if entry else "",
             "in_home": entry is not None,
@@ -458,16 +597,47 @@ def build_payload():
             "stale_blocked": days_blocked is not None and days_blocked > BLOCKED_WARN_DAYS,
             "done_since": done_since,
             "archived": archived,
+            "waiting_since": t.get("waiting_since"),
+            "waiting": waiting,
+            "days_waiting": days_waiting,
+            "stale_waiting": days_waiting is not None and days_waiting > WAITING_WARN_DAYS,
         })
 
     order = {"high": 0, "medium": 1, "low": 2}
     tasks.sort(key=lambda t: ((t["due"] or "9999"), order.get(t["priority"], 9)))
 
-    missing = [t["key"] for t in tasks if not t["in_home"]]
+    # Fold subtasks into their parent card. A subtask whose parent is missing
+    # stays a card of its own, so nothing ever disappears from the board.
+    by_key = {t["key"]: t for t in tasks}
+    for t in tasks:
+        t["subtasks"] = []
+    top = []
+    for t in tasks:
+        p = by_key.get(t.get("parent"))
+        if p is not None and p is not t:
+            p["subtasks"].append(t)
+        else:
+            top.append(t)
+    for t in top:
+        open_subs = [s for s in t["subtasks"] if s["status"] in OPEN_STATUSES]
+        # A parent counts as waiting when it is tagged itself, or when every one
+        # of its open subtasks is waiting; its clock is the longest wait.
+        if t["subtasks"] and not t["waiting"] and t["status"] in OPEN_STATUSES \
+                and open_subs and all(s["waiting"] for s in open_subs):
+            t["waiting"] = True
+        if t["waiting"]:
+            waits = [d for d in [t["days_waiting"]] + [s["days_waiting"] for s in open_subs]
+                     if d is not None]
+            t["days_waiting"] = max(waits) if waits else None
+            t["stale_waiting"] = t["days_waiting"] is not None and t["days_waiting"] > WAITING_WARN_DAYS
+    tasks = top
+
+    missing = [t["key"] for t in by_key.values() if not t["in_home"]]
     return {
         "tasks": tasks,
         "meta": {k: meta[k] for k in ("week", "week_start", "week_end", "generated_from", "notes")
                  if k in meta} | {"workstreams": meta.get("workstreams", []),
+                                  "workstream_colors": meta.get("workstream_colors", {}),
                                   "notices": active_notices(meta),
                                   "away": current_away(meta)},
         "source": str(HOME_MD),
@@ -524,18 +694,16 @@ class Handler(BaseHTTPRequestHandler):
                                      source=str(body.get("source", ""))[:200])
             elif m := re.fullmatch(r"/api/notices/([\w-]+)/retire", path):
                 item, _ = retire_notice(m.group(1), str(body.get("recorded_in", ""))[:500])
+            elif path == "/api/workstreams":
+                name, _ = add_workstream(str(body.get("name", "")))
+                item = {"name": name}
+            elif path == "/api/workstreams/remove":
+                # POST, not DELETE /<name>: names like "Support / Ops" carry a slash.
+                item = {"name": remove_workstream(str(body.get("name", "")))}
             elif path == "/api/away":
                 item, _ = add_away(str(body.get("who", ""))[:100], body.get("from"), body.get("to"),
                                    note=str(body.get("note", ""))[:300],
                                    source=str(body.get("source", "board"))[:100])
-            elif path == "/api/workstreams":
-                name, added = add_workstream(str(body.get("name", "")))
-                item = {"name": name, "added": added}
-            elif path == "/api/workstreams/remove":
-                # Names carry spaces and slashes ("Support / Ops"), so they go in the body.
-                name = str(body.get("name", ""))
-                item = {"name": name,
-                        "moved": remove_workstream(name, move_to=body.get("move_to") or None)}
             else:
                 self._json(404, {"error": "not found"})
                 return
@@ -572,6 +740,15 @@ class Handler(BaseHTTPRequestHandler):
         note = body.get("note")
         workstream = body.get("workstream")
         tags = body.get("tags")
+        title = body.get("title")
+        detail = body.get("detail")
+        if title is not None:
+            title = " ".join(str(title).split())[:300]
+            if not title:
+                self._json(400, {"error": "the title can't be empty"})
+                return
+        if detail is not None:
+            detail = str(detail).strip()[:4000]
 
         if status is not None and status not in STATUS_TO_MARK:
             self._json(400, {"error": "invalid status"})
@@ -586,7 +763,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "tags must be a list of strings"})
                 return
             tags = [t.strip() for t in tags if t.strip()][:20]
-        if status is None and note is None and workstream is None and tags is None:
+        if all(v is None for v in (status, note, workstream, tags, title, detail)):
             self._json(400, {"error": "nothing to update"})
             return
         if note is not None:
@@ -594,8 +771,9 @@ class Handler(BaseHTTPRequestHandler):
 
         key = m.group(1)
 
-        if workstream is not None or tags is not None:
-            if set_task_fields(key, workstream=workstream, tags=tags) is None:
+        if any(v is not None for v in (workstream, tags, title, detail)):
+            if set_task_fields(key, workstream=workstream, tags=tags,
+                               title=title, detail=detail) is None:
                 self._json(404, {"error": f"no such task: {key}"})
                 return
 
@@ -610,12 +788,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         payload = build_payload()
-        task = next((t for t in payload["tasks"] if t["key"] == key), None)
+        flat = [x for t in payload["tasks"] for x in [t, *t["subtasks"]]]
+        task = next((t for t in flat if t["key"] == key), None)
         if task is None:
             self._json(404, {"error": f"no such task: {key}"})
             return
-        self._json(200, {"key": key, "status": task["status"], "note": task["note"],
-                          "workstream": task["workstream"], "tags": task["tags"]})
+        self._json(200, {k: task[k] for k in
+                         ("key", "status", "note", "workstream", "tags", "title", "detail")})
 
 
 def main():

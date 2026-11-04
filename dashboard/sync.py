@@ -21,9 +21,22 @@ through here instead.
     python3 sync.py away add --who "..." --from YYYY-MM-DD --to YYYY-MM-DD [--note "..."]
     python3 sync.py away remove --id ID
     python3 sync.py away list
-    python3 sync.py workstream add --name "..."
-    python3 sync.py workstream remove --name "..." [--move-to "..."]   # --move-to if tasks use it
-    python3 sync.py workstream list           # each workstream with its task count
+    python3 sync.py workstream add --name "..."   # also: remove --name, list
+    python3 sync.py workstream rename --from "..." --to "..."  # folds into --to if it exists
+    python3 sync.py add --parent KEY --title "..." [...]       # add as a subtask of KEY
+    python3 sync.py merge --into KEY --from KEY [--from KEY]   # make cards subtasks of KEY
+    python3 sync.py edit --key KEY --waiting-since YYYY-MM-DD|none
+
+Subtasks: a card can hold subtasks — ordinary tasks with `parent` set, shown
+inside the parent card. In Home.md they are indented checkbox lines under the
+parent, each with its own ^key, so set-status and note work on them unchanged.
+The parent's checkbox follows its subtasks (Doing if any is doing, To do if any
+is open, Done when all are done). Work on the same Jira ticket, or the same mail
+thread, goes in as a subtask of the existing card rather than a new card.
+
+Waiting on customer: a task tagged "Waiting on customer" sits in a hidden lane
+until `waiting_since` is more than 3 days ago, then shows in To do as a chase.
+Set waiting_since to the date of the last Jira activity on the ticket.
 
 Important notices and who's away sit at the top of the board and are not tied
 to a week. A notice stays until someone retires it, and retiring needs
@@ -120,15 +133,20 @@ def week_heading(label, monday, friday):
 
 def cmd_list(args):
     payload = homedash.build_payload()
-    rows = [{k: t[k] for k in
-             ("key", "title", "status", "workstream", "priority", "due", "tags", "refs",
-              "days_blocked", "stale_blocked")}
-            for t in payload["tasks"]]
+    fields = ("key", "title", "status", "workstream", "priority", "due", "tags", "refs",
+              "days_blocked", "stale_blocked", "parent", "waiting_since", "days_waiting",
+              "stale_waiting")
+    rows = []
+    for t in payload["tasks"]:
+        rows.append({k: t.get(k) for k in fields}
+                    | {"subtasks": [s["key"] for s in t["subtasks"]]})
+        rows.extend({k: s.get(k) for k in fields} for s in t["subtasks"])
     check = week_check()
     if not check["current"]:
         print(f"warning: board is labelled {check['board']} but this is {check['actual']} "
               f"— run `sync.py week --roll`", file=sys.stderr)
     print(json.dumps({"week": payload["meta"]["week"], "week_check": check,
+                      "workstreams": payload["meta"]["workstreams"],
                       "notices": payload["meta"]["notices"], "away": payload["meta"]["away"],
                       "tasks": rows},
                      ensure_ascii=False, indent=2))
@@ -195,6 +213,14 @@ def cmd_add(args):
         label, url = raw.split("=", 1)
         refs.append({"label": label, "url": url})
 
+    parent = None
+    if args.parent:
+        parent = next((t for t in data["tasks"] if t["key"] == args.parent), None)
+        if parent is None:
+            sys.exit(f"no such parent task: {args.parent}")
+        if parent.get("parent"):
+            sys.exit(f"{args.parent} is itself a subtask; add to its parent {parent['parent']} instead")
+
     task = {
         "key": key,
         "title": args.title,
@@ -207,6 +233,11 @@ def cmd_add(args):
         "refs": refs,
         "tags": list(dict.fromkeys(args.tag or [])),   # de-duplicate, keep order
     }
+    if homedash.WAITING_TAG in task["tags"]:
+        task["waiting_since"] = args.waiting_since or date.today().isoformat()
+    if parent is not None:
+        task["parent"] = parent["key"]
+        task["workstream"] = parent["workstream"]
     data["tasks"].append(task)
 
     # Home.md line, under a "New this week" heading so additions are obvious.
@@ -220,6 +251,19 @@ def cmd_add(args):
     except StopIteration:
         sys.exit("Could not find the week section in Home.md — aborting without writing.")
 
+    if parent is not None:
+        _, found = homedash.read_home()
+        if parent["key"] not in found:
+            sys.exit(f"parent {parent['key']} has no line in Home.md — aborting without writing.")
+        pi = found[parent["key"]]["line"]
+        indent = homedash.TASK_RE.match(lines[pi]).group("indent") + "    "
+        lines.insert(homedash.block_end(lines, pi, end), indent + line)
+        homedash.write_home(lines)
+        homedash.write_tasks(data)
+        homedash.sync_parent_status(parent["key"])
+        print(f"added: {key} as a subtask of {parent['key']}")
+        return
+
     heading = next((i for i in range(start, end) if lines[i].strip() == NEW_HEADING), None)
     if heading is None:
         tail = end
@@ -231,7 +275,7 @@ def cmd_add(args):
         # Step over task lines AND their indented "- note:" lines, so the new
         # task never lands between an existing task and its notes (which would
         # silently re-attach those notes to the new task).
-        while insert < end and (lines[insert].startswith("- [")
+        while insert < end and (homedash.TASK_RE.match(lines[insert])
                                 or homedash.NOTE_RE.match(lines[insert])
                                 or not lines[insert].strip()):
             insert += 1
@@ -278,7 +322,7 @@ def cmd_note(args):
 
 
 def cmd_edit(args):
-    """Correct the wording-side fields (workstream, tags, detail, due, refs) on an existing task.
+    """Correct the wording-side fields (title, workstream, tags, detail, due, refs) on an existing task.
 
     Unlike `add`, this can change a task already on the board — for when the
     workstream was guessed wrong, a tag needs adding or removing, or the detail
@@ -303,6 +347,8 @@ def cmd_edit(args):
         tags = [x for x in tags if x != t]
 
     changed = []
+    if args.title is not None and args.title != task.get("title"):
+        changed.append(f"title: {task.get('title')!r} -> {args.title!r}")
     if args.workstream is not None and args.workstream != task["workstream"]:
         changed.append(f"workstream: {task['workstream']} -> {args.workstream}")
     if tags != (task.get("tags") or []):
@@ -327,12 +373,22 @@ def cmd_edit(args):
             refs.append({"label": label, "url": url})
             changed.append(f"ref added: {label}")
 
+    if args.waiting_since is not None:
+        ws = None if args.waiting_since.lower() == "none" else args.waiting_since
+        if ws and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", ws):
+            sys.exit(f"--waiting-since must be YYYY-MM-DD or none, got {ws!r}")
+        if ws != task.get("waiting_since"):
+            changed.append(f"waiting_since: {task.get('waiting_since') or 'none'} -> {ws or 'none'}")
+            task["waiting_since"] = ws
+            homedash.write_tasks(data)
+
     if not changed:
         print(f"unchanged: {args.key}")
         return
 
     homedash.set_task_fields(
         args.key,
+        title=args.title,
         workstream=args.workstream if args.workstream is not None else None,
         tags=tags,
         detail=args.detail,
@@ -378,15 +434,92 @@ def cmd_workstream(args):
             name, new = homedash.add_workstream(args.name)
             print(f"{'added' if new else 'skip: already exists'}: workstream {name}")
         elif args.action == "remove":
-            moved = homedash.remove_workstream(args.name, move_to=args.move_to)
-            print(f"removed: workstream {args.name}"
-                  + (f" ({moved} task(s) moved to {args.move_to})" if moved else ""))
+            print(f"removed: workstream {homedash.remove_workstream(args.name)}")
+        elif args.action == "rename":
+            moved, merged = homedash.rename_workstream(args.old, args.new)
+            print(f"{'folded' if merged else 'renamed'}: workstream {args.old} -> {args.new} "
+                  f"({moved} task(s) moved)")
         else:
-            data = homedash.read_tasks()
-            counts = {w: sum(t["workstream"] == w for t in data["tasks"]) for w in workstreams()}
-            print(json.dumps(counts, ensure_ascii=False, indent=2))
+            print(json.dumps(workstreams(), ensure_ascii=False, indent=2))
     except homedash.BoardError as e:
         sys.exit(str(e))
+
+
+def cmd_merge(args):
+    """Make one or more cards subtasks of another card.
+
+    Each --from card keeps its key, status, notes and links; in Home.md its line
+    and notes move, indented, to the end of the --into card's block. A --from
+    card that already had subtasks hands them to --into, so nesting stays one
+    level deep. The --into card takes the earliest due date and the highest
+    priority among them.
+    """
+    data = homedash.read_tasks()
+    by_key = {t["key"]: t for t in data["tasks"]}
+    into = by_key.get(args.into)
+    if into is None:
+        sys.exit(f"no such task: {args.into}")
+    if into.get("parent"):
+        sys.exit(f"{args.into} is a subtask; merge into its parent {into['parent']} instead")
+    froms = []
+    for k in args.from_keys:
+        if k == args.into or k not in by_key:
+            sys.exit(f"bad --from: {k}")
+        froms.append(by_key[k])
+
+    lines = homedash.HOME_MD.read_text().split("\n")
+    _, found = homedash.read_home()
+    for k in [args.into, *args.from_keys]:
+        if k not in found:
+            sys.exit(f"{k} has no line in Home.md — aborting without writing.")
+
+    # Cut each --from block out (bottom-up so indexes stay valid). Its own
+    # subtasks come along and are lifted to sit directly under --into, so
+    # nesting stays one level deep.
+    blocks = {}
+    for k in sorted(args.from_keys, key=lambda k: found[k]["line"], reverse=True):
+        i = found[k]["line"]
+        j = homedash.block_end(lines, i)
+        base = homedash._indent(lines[i])
+        rel_lines = []
+        shift = 0
+        for l in lines[i:j]:
+            rel = homedash._indent(l) - base
+            if homedash.TASK_RE.match(l):
+                shift = rel                      # 0 for the card itself, 4 for its subtasks
+            rel_lines.append((rel - shift, l.lstrip(" ")))
+        blocks[k] = rel_lines
+        del lines[i:j]
+        if 0 < i < len(lines) and not lines[i].strip() and not lines[i - 1].strip():
+            del lines[i]                         # tidy a blank line left doubled by the cut
+
+    pi = next(n for n, l in enumerate(lines)
+              if (m := homedash.TASK_RE.match(l)) and m.group("key") == args.into)
+    pindent = homedash._indent(lines[pi])
+    out = [" " * (pindent + 4 + rel) + text
+           for k in args.from_keys for rel, text in blocks[k]]
+    at = homedash.block_end(lines, pi)
+    lines[at:at] = out
+
+    order = {"high": 0, "medium": 1, "low": 2}
+    group = [into, *froms]
+    for f in froms:
+        for t in data["tasks"]:
+            if t.get("parent") == f["key"]:
+                t["parent"] = into["key"]
+                t["workstream"] = into["workstream"]
+                group.append(t)
+        f["parent"] = into["key"]
+        f["workstream"] = into["workstream"]
+    dues = [t.get("due") for t in group if t.get("due")]
+    into["due"] = min(dues) if dues else into.get("due")
+    into["priority"] = min((t.get("priority") or "low" for t in group), key=lambda p: order.get(p, 9))
+
+    homedash.write_home(lines)
+    homedash.write_tasks(data)
+    homedash.sync_parent_status(into["key"])
+    print(f"merged into {into['key']}: {', '.join(args.from_keys)} "
+          f"(due {into['due'] or 'none'}, {into['priority']})")
 
 
 def main():
@@ -411,7 +544,16 @@ def main():
     a.add_argument("--ref", action="append", metavar="LABEL=URL")
     a.add_argument("--tag", action="append", help="free text, repeatable")
     a.add_argument("--key", default=None, help="defaults to a slug of the title")
+    a.add_argument("--parent", default=None, help="add as a subtask of this card's key")
+    a.add_argument("--waiting-since", default=None,
+                   help="with the 'Waiting on customer' tag: date of the last Jira activity")
     a.set_defaults(fn=cmd_add)
+
+    mg = sub.add_parser("merge", help="make cards subtasks of another card")
+    mg.add_argument("--into", required=True, help="the card that keeps showing")
+    mg.add_argument("--from", dest="from_keys", action="append", required=True,
+                    help="a card to fold in as a subtask; repeatable")
+    mg.set_defaults(fn=cmd_merge)
 
     s = sub.add_parser("set-status", help="move a task between columns")
     s.add_argument("--key", required=True)
@@ -426,8 +568,9 @@ def main():
                    help="overwrite all existing note lines instead of appending")
     n.set_defaults(fn=cmd_note)
 
-    e = sub.add_parser("edit", help="correct workstream, tags, detail, due or refs on an existing task")
+    e = sub.add_parser("edit", help="correct title, workstream, tags, detail, due or refs on an existing task")
     e.add_argument("--key", required=True)
+    e.add_argument("--title", default=None, help="the wording shown on the board card")
     e.add_argument("--workstream", default=None)
     e.add_argument("--add-tag", action="append", help="free text, repeatable")
     e.add_argument("--remove-tag", action="append", help="free text, repeatable")
@@ -435,6 +578,8 @@ def main():
     e.add_argument("--due", default=None, help="YYYY-MM-DD, or 'none' to clear")
     e.add_argument("--add-ref", action="append", metavar="LABEL=URL",
                    help="attach a link (e.g. a Jira key); repeatable")
+    e.add_argument("--waiting-since", default=None,
+                   help="YYYY-MM-DD (last Jira activity) or 'none'; starts the 3-day waiting clock")
     e.set_defaults(fn=cmd_edit)
 
     no = sub.add_parser("notice", help="important notices pinned to the top of the board")
@@ -465,14 +610,16 @@ def main():
     aws.add_parser("list", help="current and upcoming entries as JSON")
     aw.set_defaults(fn=cmd_away)
 
-    ws = sub.add_parser("workstream", help="add or remove the workstreams the board offers")
+    ws = sub.add_parser("workstream", help="the areas tasks can be filed under")
     wss = ws.add_subparsers(dest="action", required=True)
-    x = wss.add_parser("add", help="append a workstream (idempotent, ignoring case)")
+    x = wss.add_parser("add", help="add an area (idempotent on the name)")
     x.add_argument("--name", required=True)
-    x = wss.add_parser("remove", help="drop a workstream; tasks in it need --move-to")
+    x = wss.add_parser("remove", help="take an area off the list; refused while open tasks use it")
     x.add_argument("--name", required=True)
-    x.add_argument("--move-to", default=None, help="another workstream to move its tasks to")
-    wss.add_parser("list", help="workstreams with their task counts, as JSON")
+    x = wss.add_parser("rename", help="rename an area, or fold it into an existing one")
+    x.add_argument("--from", dest="old", required=True)
+    x.add_argument("--to", dest="new", required=True)
+    wss.add_parser("list", help="the current areas as JSON")
     ws.set_defaults(fn=cmd_workstream)
 
     args = p.parse_args()

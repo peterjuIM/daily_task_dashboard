@@ -117,11 +117,7 @@
   .form-dialog h2 { margin: 0; font-size: 18px; }
   .form-dialog .fd-sub { margin: -4px 0 2px; color: var(--muted); font-size: 14px; }
   .form-dialog label { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
-  .form-dialog .ws-list { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 6px; }
-  .form-dialog .ws-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-left: 4px solid var(--ws); border-radius: 8px; font-size: 15px; }
-  .form-dialog .ws-row .n { color: var(--muted); font-size: 13.5px; margin-left: auto; }
-  .form-dialog .ws-row button { font-size: 13px; padding: 3px 10px; }
-  .form-dialog input, .form-dialog textarea, .form-dialog select {
+  .form-dialog input, .form-dialog textarea {
     width: 100%; font: inherit; font-size: 15px; color: var(--text); background: var(--surface-2);
     border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; margin-top: 3px;
   }
@@ -188,6 +184,31 @@
   .col[data-col="not_my_task"] .dot { background: var(--not_my_task); }
   .col[data-col="fdr"] .dot { background: var(--accent); }
   .col[data-col="archive"] .dot { background: var(--muted); }
+  .col[data-col="waiting"] .dot { background: var(--blocked); }
+  .tag.chase { color: var(--high); font-weight: 600; border-color: color-mix(in srgb, var(--high) 35%, transparent); }
+  .tag.sub-count { font-variant-numeric: tabular-nums; }
+
+  /* Subtasks: listed inside the parent card, each with its own checkbox. */
+  .subs { list-style: none; margin: 8px 0 0; padding: 6px 0 0; border-top: 1px dashed var(--border); }
+  .subs li { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; line-height: 1.4; padding: 3px 0; }
+  .subs input[type=checkbox] { margin: 2px 0 0; flex: none; cursor: pointer; accent-color: var(--done); }
+  .subs .sbody { flex: 1; min-width: 0; }
+  .subs .st { cursor: pointer; overflow-wrap: anywhere; }
+  .subs .smeta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+  .subs .smeta:empty { display: none; }
+  .subs .st:hover { text-decoration: underline; text-decoration-color: var(--border); }
+  .subs li.done .st { text-decoration: line-through; color: var(--muted); }
+  .subs .sstate { font: inherit; font-size: 12px; color: var(--muted); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 4px; padding: 0 2px; cursor: pointer; flex: none; }
+  .subs .swait { font-size: 12px; color: var(--muted); flex: none; }
+  .subs .swait.chase { color: var(--high); font-weight: 600; }
+  .note-dialog input.nd-title-input {
+    font: inherit; font-size: 19px; font-weight: 600; width: 100%; color: var(--text);
+    background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; margin: -4px -6px 0;
+  }
+  .note-dialog input.nd-title-input:hover { border-color: var(--border); }
+  .note-dialog input.nd-title-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--surface-2); }
+  .note-dialog textarea.nd-detail-input { height: 7.5em; font-size: 15px; color: var(--text); }
   .col[data-col="archive"] .card h3 { text-decoration: line-through; color: var(--muted); }
   .count { margin-left: auto; font-size: 13px; background: var(--surface-2); border-radius: 99px; padding: 1px 8px; letter-spacing: 0; }
   .empty { color: var(--muted); font-size: 14px; padding: 10px 4px; font-style: italic; }
@@ -209,6 +230,19 @@
   .tag.p-medium { color: var(--medium); border-color: color-mix(in srgb, var(--medium) 35%, transparent); }
   .tag.due-soon { color: var(--high); font-weight: 600; border-color: color-mix(in srgb, var(--high) 35%, transparent); }
   .tag.ws { color: var(--ws); border-color: color-mix(in srgb, var(--ws) 40%, transparent); }
+  /* The workstream chip doubles as a picker: same look as a tag, plus a caret. */
+  select.ws-pick {
+    font: inherit; font-size: inherit; cursor: pointer; appearance: none; -webkit-appearance: none;
+    padding-right: 16px; max-width: 100%;
+    background: var(--surface-2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0l4 5 4-5z' fill='%23888'/%3E%3C/svg%3E") no-repeat right 5px center;
+  }
+  select.ws-pick:hover, select.ws-pick:focus { border-color: var(--ws); outline: none; }
+  select.ws-pick option { color: var(--text); background: var(--surface); }
+  .chip.area-remove:hover { border-color: var(--high); color: var(--high); }
+  .area-input {
+    font: inherit; font-size: 14px; color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--accent); border-radius: 999px; padding: 4px 12px; width: 150px;
+  }
   .tag a { color: var(--accent); text-decoration: none; }
   .tag a:hover { text-decoration: underline; }
 
@@ -269,10 +303,6 @@
 
   .field { margin: 0 0 8px; }
   .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 3px; }
-  .ws-edit {
-    font: inherit; font-size: 14px; color: var(--text); background: var(--surface-2);
-    border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; width: 100%;
-  }
   .tags-edit { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
   .user-tag {
     display: inline-flex; align-items: center; gap: 4px; border-radius: 4px;
@@ -367,11 +397,9 @@
 
 <dialog class="note-dialog" id="noteDialog">
   <form method="dialog" id="noteForm">
-    <h2 id="ndTitle"></h2>
-    <div id="ndDetailBox" hidden>
-      <p class="nd-label">Detail · read only</p>
-      <p class="nd-detail" id="ndDetail"></p>
-    </div>
+    <input id="ndTitle" class="nd-title-input" maxlength="300" aria-label="Title" title="Click to edit the title">
+    <p class="nd-label">Description</p>
+    <textarea id="ndDetail" class="nd-detail-input" maxlength="4000" placeholder="What this is about, why it matters, what blocks it…"></textarea>
     <p class="nd-label">Note</p>
     <p class="nd-sub">Saved into Home.md. Each line becomes one note line.</p>
     <textarea id="ndText" placeholder="Write your note…"></textarea>
@@ -402,11 +430,29 @@ const HIDDEN_STATE = "not_my_task";
 const FDR_TAG = "Feature/Defect/Request";
 function isFdr(t) { return (t.tags || []).includes(FDR_TAG); }
 function inFdrLane(t) { return isFdr(t) && t.status !== "done" && t.status !== HIDDEN_STATE; }
+// Waiting on the customer: kept in a hidden lane until it has waited more than
+// WAITING_WARN_DAYS (counted from the last Jira activity), then back in To do
+// as a chase. The helper works out t.waiting / t.days_waiting / t.stale_waiting.
+const WAITING_TAG = "Waiting on customer";
+const WAITING_WARN_DAYS = 3;   // must match homedash.py
+function isWaiting(t) {
+  const open = ["todo", "doing", "blocked"].includes(t.status);
+  return open && ((t.tags || []).includes(WAITING_TAG) || !!t.waiting);
+}
+function isStaleWaiting(t) { return isWaiting(t) && t.days_waiting != null && t.days_waiting > WAITING_WARN_DAYS; }
+function inWaitingLane(t) { return isWaiting(t) && !isStaleWaiting(t) && !inFdrLane(t); }
+// The column a card shows in. A waiting card that has gone stale comes back to
+// To do as a chase, unless you already have it in Doing.
+function columnOf(t) {
+  if (isStaleWaiting(t) && t.status !== "doing") return "todo";
+  return t.status;
+}
 // Must match ARCHIVE_AFTER_DAYS in homedash.py, which decides t.archived.
 const ARCHIVE_AFTER_DAYS = 7;
 // Workstreams come from tasks.json; colours are assigned in that order.
 const PALETTE = ["#c2703a", "#9a5b8c", "#3f7a9a", "#b4462c",
-                 "#4a7c59", "#7a6aa8", "#6d6a63", "#8c6d3f"];
+                 "#4a7c59", "#7a6aa8", "#6d6a63", "#8c6d3f",
+                 "#2f8a8a", "#a8576b", "#5c7f2e", "#3d5f9e"];
 let WS = {};
 
 let tasks = [];
@@ -418,7 +464,9 @@ let query = "";
 function queryWords() { return query.toLowerCase().split(/\s+/).filter(Boolean); }
 function haystack(t) {
   return [t.title, t.detail, t.note, t.workstream, t.key,
-          ...(t.tags || []), ...(t.refs || []).map((r) => r.label)]
+          ...(t.tags || []), ...(t.refs || []).map((r) => r.label),
+          ...(t.subtasks || []).flatMap((s) => [s.title, s.detail, s.note, s.key,
+            ...(s.refs || []).map((r) => r.label)])]
     .filter(Boolean).join("\n").toLowerCase();
 }
 function matches(t) {
@@ -448,6 +496,7 @@ function highlight(el, text) {
 let expanded = new Set();
 let showNotMine = false;
 let showFdr = true;
+let showWaiting = false;
 // Done for a week or more (the helper sets t.archived) — kept out of Done so
 // that column only shows recent wins. Hidden unless asked for.
 let showArchive = false;
@@ -494,6 +543,7 @@ async function move(task, status) {
   try {
     await patch(task.key, { status });
     toast("Home.md updated");
+    if (task.parent) await load(true);    // the parent card's checkbox follows its subtasks
   } catch (err) {
     task.status = previous;             // Home.md refused — put the card back
     render();
@@ -520,10 +570,9 @@ let noteTask = null;
 
 function openNoteEditor(task) {
   noteTask = task;
-  $("ndTitle").textContent = task.title;
-  // The detail is wording from tasks.json, not part of the note — shown for context only.
-  $("ndDetail").textContent = task.detail || "";
-  $("ndDetailBox").hidden = !task.detail;
+  // Title and description live in tasks.json; the note lives in Home.md.
+  $("ndTitle").value = task.title || "";
+  $("ndDetail").value = task.detail || "";
   $("ndText").value = task.note || "";
   updateNoteCount();
   $("noteDialog").showModal();
@@ -547,23 +596,38 @@ function closeNoteEditor() {
 
 async function submitNote() {
   if (!noteTask || $("ndSave").disabled) return;
+  const title = $("ndTitle").value.replace(/\s+/g, " ").trim();
+  if (!title) { toast("The title can't be empty", true); $("ndTitle").focus(); return; }
   $("ndSave").disabled = true;
   const text = $("ndText").value.trim();
-  const ok = await saveNote(noteTask, text);
+  const detail = $("ndDetail").value.trim();
+  const changes = {};
+  if (title !== (noteTask.title || "")) changes.title = title;
+  if (detail !== (noteTask.detail || "")) changes.detail = detail;
+  if (text !== (noteTask.note || "")) changes.note = text;
+  if (Object.keys(changes).length) {
+    try {
+      await patch(noteTask.key, changes);
+      toast(changes.note !== undefined && Object.keys(changes).length === 1 ? "Note saved to Home.md" : "Saved");
+    } catch (err) {
+      $("ndSave").disabled = false;
+      toast("Not saved: " + err.message, true);
+      return;                                // keep the dialog open so nothing typed is lost
+    }
+  }
   $("ndSave").disabled = false;
-  if (!ok) return;                           // keep the dialog open so nothing typed is lost
-  // A focus-triggered reload may have replaced `tasks` while the dialog was open.
-  const current = tasks.find((x) => x.key === noteTask.key);
-  if (current) current.note = text;
   closeNoteEditor();
-  render();
+  await load(true);
 }
 
 function setupNoteEditor() {
   $("ndText").addEventListener("input", updateNoteCount);
-  $("ndText").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submitNote(); }
-  });
+  for (const id of ["ndText", "ndDetail", "ndTitle"]) {
+    $(id).addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submitNote(); }
+      if (e.key === "Enter" && id === "ndTitle") e.preventDefault();   // no accidental submit
+    });
+  }
   $("noteForm").addEventListener("submit", (e) => { e.preventDefault(); submitNote(); });
   $("ndCancel").onclick = closeNoteEditor;
   // Clicking the dimmed backdrop cancels, same as Esc.
@@ -612,23 +676,79 @@ function removeTag(task, tag) {
   setTags(task, (task.tags || []).filter((x) => x !== tag));
 }
 
+// Areas (workstreams) can be added or taken off from the filter row. Removing
+// is refused while an open card still sits in the area; done and not-my-task
+// cards keep the old name as a record.
+const OPEN_STATES = ["todo", "doing", "blocked"];
+let editingAreas = false;
+
+async function addArea(raw) {
+  try {
+    const { name } = await post("/api/workstreams", { name: raw });
+    toast("Added area " + name);
+    await load(true);
+  } catch (err) {
+    toast("Could not add area: " + err.message, true);
+  }
+}
+
+async function removeArea(name, open) {
+  if (open) {
+    toast(`${name} still has ${open} open task(s). Move them first.`, true);
+    return;
+  }
+  if (!confirm(`Remove the area "${name}"? Done and not-my-task cards keep the old name.`)) return;
+  try {
+    await post("/api/workstreams/remove", { name });
+    toast("Removed area " + name);
+    await load(true);
+  } catch (err) {
+    toast("Could not remove area: " + err.message, true);
+  }
+}
+
 function renderFilters() {
   const box = $("filters");
   box.hidden = false;
   box.textContent = "";
-  // A workstream with nothing on the board (no tasks, or only archived ones) gets
-  // no chip. It still exists — manage it under "Workstreams…".
-  const live = (w) => tasks.some((t) => t.workstream === w && !t.archived);
-  const names = ["all", ...Object.keys(WS).filter((w) => w === filterWs || live(w))];
+  // Every listed area gets a chip, even an empty one, so a new area is visible
+  // and an emptied one can be taken off.
+  const names = ["all", ...Object.keys(WS)];
   for (const name of names) {
     const b = document.createElement("button");
     b.className = "chip";
     b.textContent = name === "all" ? "All areas" : name;
     b.setAttribute("aria-pressed", String(filterWs === name));
     if (name !== "all") b.style.borderColor = filterWs === name ? "" : WS[name] + "66";
-    b.onclick = () => { filterWs = name; render(); };
+    if (editingAreas && name !== "all") {
+      const open = tasks.filter((t) => t.workstream === name && OPEN_STATES.includes(t.status)).length;
+      b.classList.add("area-remove");
+      b.textContent = name + " ×";
+      b.title = open ? `${open} open task(s) still here: move them first` : "Remove this area";
+      b.onclick = () => removeArea(name, open);
+    } else {
+      b.onclick = () => { filterWs = name; render(); };
+    }
     box.appendChild(b);
   }
+
+  if (editingAreas) {
+    const input = document.createElement("input");
+    input.className = "area-input";
+    input.placeholder = "New area…";
+    input.maxLength = 40;
+    input.onkeydown = (ev) => {
+      if (ev.key === "Enter" && input.value.trim()) addArea(input.value);
+      if (ev.key === "Escape") { editingAreas = false; render(); }
+    };
+    box.appendChild(input);
+  }
+  const edit = document.createElement("button");
+  edit.className = "chip";
+  edit.textContent = editingAreas ? "Done" : "Edit areas";
+  edit.setAttribute("aria-pressed", String(editingAreas));
+  edit.onclick = () => { editingAreas = !editingAreas; render(); };
+  box.appendChild(edit);
 
   const sep = document.createElement("span");
   sep.style.cssText = "width:1px;align-self:stretch;background:var(--border);margin:2px 6px";
@@ -641,6 +761,14 @@ function renderFilters() {
   fdr.setAttribute("aria-pressed", String(showFdr));
   fdr.onclick = () => { showFdr = !showFdr; render(); };
   box.appendChild(fdr);
+
+  const waitCount = tasks.filter((t) => inWaitingLane(t)).length;
+  const wl = document.createElement("button");
+  wl.className = "chip";
+  wl.textContent = (showWaiting ? "Hide" : "Show") + " waiting on customer" + (waitCount ? ` (${waitCount})` : "");
+  wl.setAttribute("aria-pressed", String(showWaiting));
+  wl.onclick = () => { showWaiting = !showWaiting; render(); };
+  box.appendChild(wl);
 
   const hiddenCount = tasks.filter((t) => t.status === HIDDEN_STATE).length;
   const nm = document.createElement("button");
@@ -657,12 +785,6 @@ function renderFilters() {
   ar.setAttribute("aria-pressed", String(showArchive));
   ar.onclick = () => { showArchive = !showArchive; render(); };
   box.appendChild(ar);
-
-  const ws = document.createElement("button");
-  ws.className = "chip";
-  ws.textContent = "Workstreams…";
-  ws.onclick = manageWorkstreams;
-  box.appendChild(ws);
 }
 
 function card(t) {
@@ -703,13 +825,48 @@ function card(t) {
       .toLocaleDateString(undefined, { day: "numeric", month: "short" });
     chips.appendChild(tag);
   }
+  if (isWaiting(t) && t.days_waiting != null) {
+    const tag = document.createElement("span");
+    const stale = isStaleWaiting(t);
+    tag.className = "tag" + (stale ? " chase" : "");
+    tag.textContent = `waiting ${t.days_waiting}d` + (stale ? " — chase" : "");
+    tag.title = "Days since the last Jira activity" + (t.waiting_since ? ` (${t.waiting_since})` : "");
+    chips.appendChild(tag);
+  }
+  if ((t.subtasks || []).length) {
+    const tag = document.createElement("span");
+    tag.className = "tag sub-count";
+    const n = t.subtasks.filter((s) => s.status === "done").length;
+    tag.textContent = `${n}/${t.subtasks.length}`;
+    tag.title = "Subtasks done";
+    chips.appendChild(tag);
+  }
   if (t.priority === "high" || t.priority === "medium") {
     const tag = document.createElement("span");
     tag.className = "tag p-" + t.priority;
     tag.textContent = t.priority;
     chips.appendChild(tag);
   }
-  if (filterWs === "all") {
+  // On a live card the workstream chip is itself the picker, so a miscategorised
+  // card can be moved without opening it. It shows even under an area filter.
+  if (t.in_home) {
+    const select = document.createElement("select");
+    select.className = "tag ws ws-pick";
+    select.title = "Change workstream";
+    const known = Object.keys(WS);
+    const names = known.includes(t.workstream) ? known : [t.workstream, ...known];
+    for (const name of names) {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      opt.selected = name === t.workstream;
+      select.appendChild(opt);
+    }
+    select.onclick = (e) => e.stopPropagation();
+    select.onmousedown = (e) => e.stopPropagation();
+    select.onchange = () => setWorkstream(t, select.value);
+    chips.appendChild(select);
+  } else if (filterWs === "all") {
     const tag = document.createElement("span");
     tag.className = "tag ws";
     tag.textContent = t.workstream;
@@ -767,6 +924,8 @@ function card(t) {
   }
   el.appendChild(chips);
 
+  if ((t.subtasks || []).length) el.appendChild(subtaskList(t));
+
   if (expanded.has(t.key)) {
     const body = document.createElement("div");
     body.className = "body";
@@ -777,27 +936,15 @@ function card(t) {
       body.appendChild(p);
     }
     if (t.in_home) {
-      const wsField = document.createElement("div");
-      wsField.className = "field";
-      const wsLabel = document.createElement("label");
-      wsLabel.textContent = "Workstream";
-      wsField.appendChild(wsLabel);
-      const select = document.createElement("select");
-      select.className = "ws-edit";
-      const known = Object.keys(WS);
-      const names = known.includes(t.workstream) ? known : [t.workstream, ...known];
-      for (const name of names) {
-        const opt = document.createElement("option");
-        opt.value = name;
-        opt.textContent = name;
-        opt.selected = name === t.workstream;
-        select.appendChild(opt);
-      }
-      select.onclick = (e) => e.stopPropagation();
-      select.onchange = () => setWorkstream(t, select.value);
-      wsField.appendChild(select);
-      body.appendChild(wsField);
-
+      const ed = document.createElement("button");
+      ed.type = "button";
+      ed.className = "tag-add";
+      ed.textContent = "✎ Edit title & description";
+      ed.style.marginBottom = "8px";
+      ed.onclick = (e) => { e.stopPropagation(); openNoteEditor(t); };
+      body.appendChild(ed);
+    }
+    if (t.in_home) {
       const tagsField = document.createElement("div");
       tagsField.className = "field";
       const tagsLabel = document.createElement("label");
@@ -861,6 +1008,68 @@ function card(t) {
   return el;
 }
 
+// Subtasks sit inside their parent card. Tick a box to mark one done; the
+// small picker moves it between To do / Doing / Blocked; click the text to
+// edit its title, description and note.
+const SUB_STATES = [["todo", "To do"], ["doing", "Doing"], ["blocked", "Blocked"], ["done", "Done"]];
+function subtaskList(parent) {
+  const ul = document.createElement("ul");
+  ul.className = "subs";
+  ul.onclick = (e) => e.stopPropagation();
+  ul.onmousedown = (e) => e.stopPropagation();
+  const order = { doing: 0, todo: 1, blocked: 2, done: 3, not_my_task: 4 };
+  const subs = [...parent.subtasks].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9));
+  for (const s of subs) {
+    if (s.status === HIDDEN_STATE && !showNotMine) continue;
+    const li = document.createElement("li");
+    if (s.status === "done") li.className = "done";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = s.status === "done";
+    cb.disabled = !s.in_home;
+    cb.title = cb.checked ? "Reopen" : "Mark done";
+    cb.onchange = () => move(s, cb.checked ? "done" : "todo");
+    const st = document.createElement("span");
+    st.className = "st";
+    highlight(st, s.title);
+    st.title = (s.detail ? s.detail + "\n\n" : "") + "Click to edit title, description and note";
+    st.onclick = () => openNoteEditor(s);
+    const sb = document.createElement("div");
+    sb.className = "sbody";
+    const meta = document.createElement("div");
+    meta.className = "smeta";
+    sb.append(st, meta);
+    li.append(cb, sb);
+    if (isWaiting(s) && s.days_waiting != null) {
+      const w = document.createElement("span");
+      w.className = "swait" + (isStaleWaiting(s) ? " chase" : "");
+      w.textContent = `waiting ${s.days_waiting}d`;
+      meta.appendChild(w);
+    }
+    for (const ref of s.refs || []) {
+      if ((parent.refs || []).some((r) => r.url === ref.url)) continue;   // same ticket as the card
+      const a = document.createElement("a");
+      a.href = ref.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      a.className = "swait"; a.textContent = ref.label;
+      meta.appendChild(a);
+    }
+    if (s.status !== "done") {
+      const sel = document.createElement("select");
+      sel.className = "sstate";
+      sel.disabled = !s.in_home;
+      for (const [id, label] of SUB_STATES) {
+        const o = document.createElement("option");
+        o.value = id; o.textContent = label; o.selected = id === s.status;
+        sel.appendChild(o);
+      }
+      sel.onchange = () => move(s, sel.value);
+      meta.appendChild(sel);
+    }
+    ul.appendChild(li);
+  }
+  return ul;
+}
+
 function renderSearchResult(shown) {
   const out = $("searchResult");
   $("searchClear").hidden = !query;
@@ -871,6 +1080,7 @@ function renderSearchResult(shown) {
   if (!showArchive && n((t) => t.archived)) hidden.push(`${n((t) => t.archived)} in archive`);
   if (!showNotMine && n((t) => t.status === HIDDEN_STATE)) hidden.push(`${n((t) => t.status === HIDDEN_STATE)} in not my task`);
   if (!showFdr && n((t) => inFdrLane(t))) hidden.push(`${n((t) => inFdrLane(t))} in feature/defect/request`);
+  if (!showWaiting && n((t) => inWaitingLane(t))) hidden.push(`${n((t) => inWaitingLane(t))} waiting on customer`);
   out.textContent = "";
   const b = document.createElement("b");
   b.textContent = shown.length;
@@ -899,7 +1109,7 @@ function render() {
   const board = $("board");
   board.textContent = "";
   board.style.setProperty("--lanes",
-    COLUMNS.length + (showFdr ? 1 : 0) + (showNotMine ? 1 : 0) + (showArchive ? 1 : 0));
+    COLUMNS.length + (showFdr ? 1 : 0) + (showWaiting ? 1 : 0) + (showNotMine ? 1 : 0) + (showArchive ? 1 : 0));
 
   const shown = tasks.filter((t) => (filterWs === "all" || t.workstream === filterWs) && matches(t));
   renderSearchResult(shown);
@@ -918,7 +1128,8 @@ function render() {
     count.className = "count";
     // FDR-tagged items sit in their own lane instead, so they don't clutter this one;
     // tasks done for over a week move on to the Archive lane.
-    const items = shown.filter((t) => t.status === col.id && !inFdrLane(t) && !t.archived);
+    // Waiting-on-customer cards sit in their own hidden lane until they go stale.
+    const items = shown.filter((t) => columnOf(t) === col.id && !inFdrLane(t) && !inWaitingLane(t) && !t.archived);
     count.textContent = items.length;
     head.appendChild(count);
     box.appendChild(head);
@@ -933,6 +1144,8 @@ function render() {
       // Dragging out of the FDR lane into a status column means "back to active
       // work" — drop the tag too, or it would just reappear in that lane.
       if (isFdr(t) && col.id !== "done") removeTag(t, FDR_TAG);
+      // Out of the waiting lane by hand means the ball is back with you.
+      if (inWaitingLane(t) && col.id !== "done" && (t.tags || []).includes(WAITING_TAG)) removeTag(t, WAITING_TAG);
       move(t, col.id);
     });
 
@@ -976,6 +1189,40 @@ function render() {
       const p = document.createElement("p");
       p.className = "empty";
       p.textContent = query ? "no matches" : "nothing waiting on another team";
+      box.appendChild(p);
+    }
+    for (const t of items) box.appendChild(card(t));
+    board.appendChild(box);
+  }
+
+  if (showWaiting) {
+    const box = document.createElement("section");
+    box.className = "col";
+    box.dataset.col = "waiting";
+    const head = document.createElement("header");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    head.appendChild(dot);
+    head.append("Waiting on customer");
+    const count = document.createElement("span");
+    count.className = "count";
+    const items = shown.filter((t) => inWaitingLane(t))
+      .sort((a, b) => (b.days_waiting ?? -1) - (a.days_waiting ?? -1));
+    count.textContent = items.length;
+    head.appendChild(count);
+    box.appendChild(head);
+    box.addEventListener("dragover", (e) => { e.preventDefault(); box.classList.add("over"); });
+    box.addEventListener("dragleave", () => box.classList.remove("over"));
+    box.addEventListener("drop", (e) => {
+      e.preventDefault();
+      box.classList.remove("over");
+      const t = tasks.find((x) => x.key === e.dataTransfer.getData("text/plain"));
+      if (t && t.in_home) addTag(t, WAITING_TAG);
+    });
+    if (!items.length) {
+      const p = document.createElement("p");
+      p.className = "empty";
+      p.textContent = query ? "no matches" : "nothing waiting on a customer";
       box.appendChild(p);
     }
     for (const t of items) box.appendChild(card(t));
@@ -1058,7 +1305,8 @@ function render() {
   $("barBox").hidden = false;
   $("bar").style.width = pct + "%";
   $("barLabel").textContent =
-    `${done} of ${mine.length} done · ${pct}%` + (blocked ? ` · ${blocked} blocked` : "");
+    `${done} of ${mine.length} done · ${pct}%` + (blocked ? ` · ${blocked} blocked` : "")
+    + (tasks.filter(inWaitingLane).length ? ` · ${tasks.filter(inWaitingLane).length} waiting on customer (hidden)` : "");
 }
 
 // ---- important notices + who's away ----
@@ -1103,14 +1351,11 @@ function openForm({ title, sub, fields, save, onSubmit }) {
   box.textContent = "";
   let row = null;
   for (const f of fields) {
-    if (f.node) { row = null; box.appendChild(f.node); continue; }   // ready-made content
     const wrap = document.createElement("div");
     const label = document.createElement("label");
     label.textContent = f.label;
-    const tag = f.type === "textarea" || f.type === "select" ? f.type : "input";
-    const input = document.createElement(tag);
-    if (tag === "input") input.type = f.type || "text";
-    for (const o of f.options || []) input.appendChild(new Option(o, o));
+    const input = document.createElement(f.type === "textarea" ? "textarea" : "input");
+    if (f.type !== "textarea") input.type = f.type || "text";
     input.name = f.name;
     input.autocomplete = "off";               // never let the browser fill "recorded in" for you
     input.required = !!f.required;
@@ -1129,7 +1374,7 @@ function openForm({ title, sub, fields, save, onSubmit }) {
   }
   fdSubmit = onSubmit;
   $("formDialog").showModal();
-  const first = box.querySelector("input, textarea, select");
+  const first = box.querySelector("input, textarea");
   if (first) first.focus();
 }
 
@@ -1187,58 +1432,6 @@ function retireNotice(n) {
                placeholder: "e.g. Important Notices.md · a wiki page · the team runbook" }],
     save: "Take off",
     onSubmit: (v) => post(`/api/notices/${n.id}/retire`, v).then(() => toast("Notice taken off")),
-  });
-}
-
-// Workstreams live in tasks.json. Adding one appends it (and its colour) to the
-// list; removing one moves any tasks still in it to another workstream first.
-function manageWorkstreams() {
-  const list = document.createElement("div");
-  list.className = "ws-list";
-  for (const name of Object.keys(WS)) {
-    const n = tasks.filter((t) => t.workstream === name).length;
-    const row = document.createElement("div");
-    row.className = "ws-row";
-    row.style.setProperty("--ws", WS[name]);
-    row.append(name);
-    const count = document.createElement("span");
-    count.className = "n";
-    count.textContent = n ? `${n} task${n === 1 ? "" : "s"}` : "empty";
-    const rm = document.createElement("button");
-    rm.type = "button";
-    rm.textContent = "Remove";
-    rm.disabled = Object.keys(WS).length < 2 && n > 0;   // nowhere to move its tasks
-    rm.onclick = () => removeWorkstream(name, n);
-    row.append(count, rm);
-    list.appendChild(row);
-  }
-  openForm({
-    title: "Workstreams",
-    sub: "Chips only show workstreams with something on the board. Removing one never deletes a task.",
-    fields: [
-      { node: list },
-      { name: "name", label: "Add a workstream", required: true, placeholder: "e.g. Luminor - Report" },
-    ],
-    save: "Add",
-    onSubmit: (v) => post("/api/workstreams", v)
-      .then((r) => toast(r.added ? "Added " + r.name : r.name + " already exists")),
-  });
-}
-
-function removeWorkstream(name, n) {
-  const others = Object.keys(WS).filter((w) => w !== name);
-  openForm({
-    title: `Remove ${name}?`,
-    sub: n
-      ? `Its ${n} task${n === 1 ? "" : "s"} (archived ones included) move to the workstream you pick.`
-      : "Nothing is in it, so nothing else changes.",
-    fields: n ? [{ name: "move_to", label: "Move its tasks to", type: "select", options: others, required: true }] : [],
-    save: "Remove",
-    onSubmit: (v) => post("/api/workstreams/remove", { name, move_to: v.move_to })
-      .then((r) => {
-        if (filterWs === name) filterWs = "all";
-        toast(r.moved ? `Removed ${name} · ${r.moved} moved to ${v.move_to}` : "Removed " + name);
-      }),
   });
 }
 
@@ -1380,7 +1573,9 @@ async function load(quiet) {
   const names = (meta.workstreams && meta.workstreams.length)
     ? meta.workstreams
     : [...new Set(tasks.map((t) => t.workstream))];
-  WS = Object.fromEntries(names.map((n, i) => [n, PALETTE[i % PALETTE.length]]));
+  const pinned = meta.workstream_colors || {};
+  WS = Object.fromEntries(names.map((n, i) => [n, pinned[n] || PALETTE[i % PALETTE.length]]));
+  if (filterWs !== "all" && !(filterWs in WS)) filterWs = "all";
 
   const fmt = (d) => d
     ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "long" })

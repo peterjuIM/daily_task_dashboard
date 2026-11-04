@@ -210,6 +210,46 @@ promising-looking discussion.
 something is worse than one that leaves it. The user can tick a box in a second;
 they cannot recover work they never knew was still outstanding.
 
+### Subtasks — one card per ticket or thread
+
+A card can hold subtasks. Before adding anything, check `list`: every row has
+`parent`, and a parent row lists its `subtasks`.
+
+- New work on a Jira key that is already on an open card, or on a mail thread the
+  person has said belongs to an existing card, goes in as a **subtask** of that
+  card, not a new card:
+  `python3 sync.py add --parent PARENT_KEY --title "..." --workstream "..." --priority ...`
+- A subtask's `parent` is the card's key. Never add under a key that is itself a
+  subtask; use its parent.
+- `set-status` and `note` work on subtask keys exactly as on cards. The parent's
+  checkbox follows its subtasks by itself (Doing if any is doing, To do if any is
+  open, Done when all are done). Do not set the parent's status by hand.
+- To fold existing cards together (only on the same Jira key, or when the person
+  says they belong together): `python3 sync.py merge --into KEY --from KEY [--from KEY]`.
+  Do not merge by customer or topic alone.
+
+### Waiting on customer — hidden lane and the 3-day clock
+
+Cards tagged `Waiting on customer` sit in a hidden lane on the board. Once the
+**last Jira activity** on the ticket is more than 3 days old, the board puts the
+card back in To do as a chase. The clock is the task's `waiting_since`.
+
+- On every run, for each open task with the tag and a Jira key, set
+  `waiting_since` to the date (local time) of the ticket's `updated` field:
+  `python3 sync.py edit --key KEY --waiting-since YYYY-MM-DD`. Re-sending the same
+  date is a no-op.
+- When adding the tag to a new task, pass `--waiting-since` with that date too.
+- Keep the tag until the Jira **status** genuinely changes away from Awaiting
+  Customer Response (for example the customer replied and it moved to Awaiting
+  Internal Response). A comment alone with no status change does not remove it.
+- `list` reports `days_waiting` and `stale_waiting`. In the report, list every
+  stale waiting task as a chase, with the customer contact's name.
+
+### Areas
+
+`sync.py workstream rename --from "..." --to "..."` renames an area, or folds it
+into an existing one. Like add and remove, only do this when the person asks.
+
 ### Tags
 
 Tasks carry a `tags` list — free text, not a fixed vocabulary. There's no
